@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1f2933">
+<title>お部屋レイアウト（8畳）</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root {
+    --bg: #1f2933;
+    --panel: #2b3947;
+    --accent: #3b9dff;
+    --danger: #ff5a5f;
+    --text: #eef2f6;
+    --muted: #9fb0c0;
+    --room-fill: #f7f3ea;
+    --room-line: #6b7785;
+  }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif;
+    overflow: hidden; overscroll-behavior: none;
+    user-select: none; -webkit-user-select: none;
+  }
+  #app { display: flex; flex-direction: column; height: 100%; }
+
+  /* Top bar */
+  header {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 12px calc(6px + env(safe-area-inset-top)) 12px;
+    padding-top: calc(10px + env(safe-area-inset-top));
+    background: var(--panel); flex-shrink: 0;
+    border-bottom: 1px solid #000;
+  }
+  header h1 { font-size: 15px; margin: 0; font-weight: 700; flex: 1; }
+  header .roomsize { font-size: 12px; color: var(--muted); }
+  .iconbtn {
+    background: #3a4a5a; color: var(--text); border: none;
+    border-radius: 8px; padding: 8px 10px; font-size: 13px; font-weight: 600;
+  }
+  .iconbtn:active { background: #4a5c6e; }
+
+  /* Stage */
+  #stage-wrap {
+    flex: 1; position: relative; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    touch-action: none;
+  }
+  #room {
+    position: relative; background: var(--room-fill);
+    border: 3px solid var(--room-line);
+    box-shadow: 0 8px 30px rgba(0,0,0,.4);
+    background-image:
+      linear-gradient(rgba(107,119,133,.14) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(107,119,133,.14) 1px, transparent 1px);
+  }
+  /* fixed room features */
+  .feature {
+    position: absolute; pointer-events: none;
+    font-size: 10px; color: #8a97a5; display: flex;
+    align-items: center; justify-content: center; text-align: center;
+  }
+  .balcony { border: 2px dashed #7fa8d8; background: rgba(127,168,216,.12); }
+  .door { border: 2px dashed #c9a24b; background: rgba(201,162,75,.12); }
+
+  /* Furniture */
+  .furn {
+    position: absolute; border: 2px solid rgba(0,0,0,.55);
+    border-radius: 4px; display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; color: #1c2a33; text-align: center;
+    line-height: 1.15; overflow: hidden; touch-action: none;
+    box-shadow: 0 2px 6px rgba(0,0,0,.25);
+  }
+  .furn .lbl { padding: 2px; pointer-events: none; }
+  .furn.selected { outline: 3px solid var(--accent); outline-offset: 1px; z-index: 50; }
+  .handle {
+    position: absolute; width: 26px; height: 26px; border-radius: 50%;
+    background: var(--accent); border: 2px solid #fff; z-index: 60;
+    display: flex; align-items: center; justify-content: center; font-size: 13px; color:#fff;
+    touch-action: none;
+  }
+  .handle.resize { right: -13px; bottom: -13px; cursor: nwse-resize; }
+  .handle.rotate { right: -13px; top: -13px; background: #6b52d6; }
+
+  /* Bottom palette */
+  #palette {
+    background: var(--panel); flex-shrink: 0; border-top: 1px solid #000;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom)) 10px;
+  }
+  #palette .row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+  .chip {
+    flex: 0 0 auto; background: #3a4a5a; border: none; color: var(--text);
+    border-radius: 20px; padding: 9px 13px; font-size: 13px; font-weight: 600; white-space: nowrap;
+  }
+  .chip:active { background: var(--accent); }
+  .chip .dim { font-size: 10px; color: var(--muted); display: block; }
+
+  /* Selected item editor */
+  #editor {
+    display: none; gap: 8px; align-items: center; flex-wrap: wrap;
+    margin-bottom: 8px; padding: 8px; background: #22303c; border-radius: 10px;
+  }
+  #editor.show { display: flex; }
+  #editor .grp { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+  #editor input[type=number] {
+    width: 62px; background: #1a2530; border: 1px solid #3a4a5a; color: var(--text);
+    border-radius: 6px; padding: 6px; font-size: 14px; text-align: center;
+  }
+  #editor input[type=text] {
+    width: 100px; background: #1a2530; border: 1px solid #3a4a5a; color: var(--text);
+    border-radius: 6px; padding: 6px; font-size: 14px;
+  }
+  #editor .sp { flex: 1; }
+
+  /* Modal */
+  .modal-bg {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,.6);
+    z-index: 200; align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-bg.show { display: flex; }
+  .modal {
+    background: var(--panel); border-radius: 14px; padding: 18px; width: 100%; max-width: 340px;
+  }
+  .modal h2 { margin: 0 0 12px; font-size: 16px; }
+  .modal label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  .modal input {
+    width: 100%; background: #1a2530; border: 1px solid #3a4a5a; color: var(--text);
+    border-radius: 8px; padding: 10px; font-size: 15px;
+  }
+  .modal .btns { display: flex; gap: 8px; margin-top: 16px; }
+  .modal .btns button { flex: 1; padding: 11px; border: none; border-radius: 8px; font-size: 14px; font-weight: 700; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-ghost { background: #3a4a5a; color: var(--text); }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>お部屋レイアウト <span class="roomsize" id="roomsizeLbl"></span></h1>
+    <button class="iconbtn" id="btnRoom">部屋</button>
+    <button class="iconbtn" id="btnReset">リセット</button>
+  </header>
+
+  <div id="stage-wrap">
+    <div id="room"></div>
+  </div>
+
+  <div id="palette">
+    <div id="editor">
+      <input type="text" id="edName" placeholder="名前">
+      <div class="grp">幅<input type="number" id="edW" min="10" step="1">cm</div>
+      <div class="grp">奥行<input type="number" id="edH" min="10" step="1">cm</div>
+      <button class="chip" id="edRotate">⟳ 回転</button>
+      <div class="sp"></div>
+      <button class="chip" id="edDup">複製</button>
+      <button class="chip" id="edDel" style="background:#5c2b2e">削除</button>
+    </div>
+    <div class="row" id="chips"></div>
+  </div>
+</div>
+
+<!-- Room size modal -->
+<div class="modal-bg" id="roomModal">
+  <div class="modal">
+    <h2>部屋のサイズ</h2>
+    <label>幅（cm）</label>
+    <input type="number" id="roomW" min="100" step="1">
+    <label>奥行（cm）</label>
+    <input type="number" id="roomH" min="100" step="1">
+    <div class="hint">この間取りの洋室（約8畳）の内寸：幅311 × 奥行377cm</div>
+    <div class="btns">
+      <button class="btn-ghost" id="roomCancel">キャンセル</button>
+      <button class="btn-primary" id="roomOk">OK</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+// ---- Presets (寸法 cm: 幅 x 奥行) ----
+const PRESETS = [
+  { name: "セミダブルベッド", w: 120, h: 200, color: "#b9d4f0" },
+  { name: "シングルベッド",   w: 100, h: 200, color: "#c6e0f5" },
+  { name: "ダブルベッド",     w: 140, h: 200, color: "#a8c9ea" },
+  { name: "ソファ(2人)",      w: 130, h: 82,  color: "#d8c3a5" },
+  { name: "ソファ(3人)",      w: 180, h: 85,  color: "#cbb896" },
+  { name: "ローテーブル",     w: 90,  h: 50,  color: "#e0cfae" },
+  { name: "ダイニングT",      w: 120, h: 75,  color: "#e0cfae" },
+  { name: "TVボード",         w: 120, h: 40,  color: "#b8b8b8" },
+  { name: "デスク",           w: 100, h: 60,  color: "#d3c0a0" },
+  { name: "本棚",             w: 90,  h: 30,  color: "#c9a97e" },
+  { name: "チェスト",         w: 80,  h: 45,  color: "#c9a97e" },
+  { name: "冷蔵庫",           w: 60,  h: 65,  color: "#cfd6dc" },
+  { name: "洗濯機",           w: 63.5,h: 63.5,color: "#cfd6dc" },
+  { name: "ラグ",             w: 140, h: 200, color: "#e7d9c9" },
+  { name: "＋自由な家具",     w: 60,  h: 60,  color: "#bdd4c0", custom: true },
+];
+
+// ---- State ----
+const DEFAULT_ROOM = { w: 311, h: 377 };
+let state = load() || { room: { ...DEFAULT_ROOM }, items: [], seq: 1 };
+let scale = 1;        // px per cm
+let selectedId = null;
+
+const roomEl = document.getElementById("room");
+const stageWrap = document.getElementById("stage-wrap");
+const roomsizeLbl = document.getElementById("roomsizeLbl");
+
+// ---- Persistence ----
+function save() { try { localStorage.setItem("roomLayout", JSON.stringify(state)); } catch(e){} }
+function load() { try { return JSON.parse(localStorage.getItem("roomLayout")); } catch(e){ return null; } }
+
+// ---- Layout / scale ----
+function computeScale() {
+  const availW = stageWrap.clientWidth - 24;
+  const availH = stageWrap.clientHeight - 24;
+  scale = Math.min(availW / state.room.w, availH / state.room.h);
+}
+function renderRoom() {
+  computeScale();
+  roomEl.style.width = state.room.w * scale + "px";
+  roomEl.style.height = state.room.h * scale + "px";
+  roomEl.style.backgroundSize = (50*scale)+"px "+(50*scale)+"px";
+  roomsizeLbl.textContent = `(${state.room.w}×${state.room.h}cm)`;
+  renderFeatures();
+  renderItems();
+}
+
+// Fixed features that echo the floor plan (balcony bottom, door top)
+function renderFeatures() {
+  roomEl.querySelectorAll(".feature").forEach(e => e.remove());
+  const balW = Math.min(243, state.room.w) * scale;
+  const bal = document.createElement("div");
+  bal.className = "feature balcony";
+  bal.style.width = balW + "px";
+  bal.style.height = 8 + "px";
+  bal.style.left = (state.room.w*scale - balW)/2 + "px";
+  bal.style.bottom = "-2px";
+  bal.textContent = "バルコニー窓";
+  bal.style.fontSize = "9px";
+  roomEl.appendChild(bal);
+
+  const door = document.createElement("div");
+  door.className = "feature door";
+  door.style.width = 80*scale + "px";
+  door.style.height = 8 + "px";
+  door.style.left = 8 + "px";
+  door.style.top = "-2px";
+  door.textContent = "入口";
+  roomEl.appendChild(door);
+}
+
+// ---- Items ----
+function addItem(p) {
+  const item = {
+    id: state.seq++,
+    name: p.name.replace("＋",""),
+    w: p.w, h: p.h, color: p.color,
+    x: Math.max(0, (state.room.w - p.w)/2),
+    y: Math.max(0, (state.room.h - p.h)/2),
+    rot: 0,
+  };
+  // avoid exact overlap stacking
+  const off = (state.items.length % 5) * 15;
+  item.x = Math.min(state.room.w - p.w, item.x + off);
+  item.y = Math.min(state.room.h - p.h, item.y + off);
+  state.items.push(item);
+  selectedId = item.id;
+  save(); renderItems(); syncEditor();
+}
+
+function renderItems() {
+  roomEl.querySelectorAll(".furn").forEach(e => e.remove());
+  for (const it of state.items) {
+    const el = document.createElement("div");
+    el.className = "furn" + (it.id === selectedId ? " selected" : "");
+    el.dataset.id = it.id;
+    el.style.width = it.w * scale + "px";
+    el.style.height = it.h * scale + "px";
+    el.style.left = it.x * scale + "px";
+    el.style.top = it.y * scale + "px";
+    el.style.background = it.color;
+    el.style.transform = `rotate(${it.rot}deg)`;
+    el.style.transformOrigin = "center center";
+    const lbl = document.createElement("div");
+    lbl.className = "lbl";
+    lbl.innerHTML = `${it.name}<br><span style="font-weight:400;font-size:10px">${trim(it.w)}×${trim(it.h)}</span>`;
+    el.appendChild(lbl);
+
+    if (it.id === selectedId) {
+      const rz = document.createElement("div");
+      rz.className = "handle resize"; rz.textContent = "⤡";
+      rz.addEventListener("pointerdown", e => startResize(e, it));
+      el.appendChild(rz);
+      const ro = document.createElement("div");
+      ro.className = "handle rotate"; ro.textContent = "⟳";
+      ro.addEventListener("pointerdown", e => { e.stopPropagation(); rotate(it); });
+      el.appendChild(ro);
+    }
+    el.addEventListener("pointerdown", e => startDrag(e, it));
+    roomEl.appendChild(el);
+  }
+}
+function trim(n){ return Math.round(n*10)/10; }
+
+function rotate(it) {
+  it.rot = (it.rot + 90) % 360;
+  clampInside(it);
+  save(); renderItems(); syncEditor();
+}
+
+// keep item roughly inside room (using axis-aligned bbox of rotated footprint)
+function clampInside(it) {
+  const rotated = it.rot % 180 !== 0;
+  const bw = rotated ? it.h : it.w;
+  const bh = rotated ? it.w : it.h;
+  // center-based rotation: convert x,y(top-left of unrotated) so bbox stays in
+  const cx = it.x + it.w/2, cy = it.y + it.h/2;
+  const minCx = bw/2, maxCx = state.room.w - bw/2;
+  const minCy = bh/2, maxCy = state.room.h - bh/2;
+  const ncx = Math.min(Math.max(cx, minCx), Math.max(minCx, maxCx));
+  const ncy = Math.min(Math.max(cy, minCy), Math.max(minCy, maxCy));
+  it.x = ncx - it.w/2; it.y = ncy - it.h/2;
+}
+
+// ---- Drag ----
+let drag = null;
+function startDrag(e, it) {
+  e.stopPropagation();
+  if (selectedId !== it.id) { selectedId = it.id; renderItems(); syncEditor(); }
+  drag = { id: it.id, startX: e.clientX, startY: e.clientY, ox: it.x, oy: it.y };
+  e.target.setPointerCapture && e.target.setPointerCapture(e.pointerId);
+  document.addEventListener("pointermove", onDrag);
+  document.addEventListener("pointerup", endDrag);
+}
+function onDrag(e) {
+  if (!drag) return;
+  const it = getItem(drag.id); if (!it) return;
+  it.x = drag.ox + (e.clientX - drag.startX)/scale;
+  it.y = drag.oy + (e.clientY - drag.startY)/scale;
+  clampInside(it);
+  updateItemEl(it);
+}
+function endDrag() {
+  drag = null;
+  document.removeEventListener("pointermove", onDrag);
+  document.removeEventListener("pointerup", endDrag);
+  save();
+}
+
+// ---- Resize (drag corner handle) ----
+let rez = null;
+function startResize(e, it) {
+  e.stopPropagation();
+  rez = { id: it.id, startX: e.clientX, startY: e.clientY, ow: it.w, oh: it.h };
+  document.addEventListener("pointermove", onResize);
+  document.addEventListener("pointerup", endResize);
+}
+function onResize(e) {
+  if (!rez) return;
+  const it = getItem(rez.id); if (!it) return;
+  const dx = (e.clientX - rez.startX);
+  const dy = (e.clientY - rez.startY);
+  // convert screen delta into item-local axes based on rotation
+  const rad = it.rot * Math.PI/180;
+  const localDx =  dx*Math.cos(rad) + dy*Math.sin(rad);
+  const localDy = -dx*Math.sin(rad) + dy*Math.cos(rad);
+  it.w = Math.max(20, rez.ow + localDx/scale);
+  it.h = Math.max(20, rez.oh + localDy/scale);
+  clampInside(it);
+  updateItemEl(it); syncEditor();
+}
+function endResize() {
+  rez = null;
+  document.removeEventListener("pointermove", onResize);
+  document.removeEventListener("pointerup", endResize);
+  save();
+}
+
+function updateItemEl(it) {
+  const el = roomEl.querySelector(`.furn[data-id="${it.id}"]`);
+  if (!el) return;
+  el.style.left = it.x*scale + "px";
+  el.style.top = it.y*scale + "px";
+  el.style.width = it.w*scale + "px";
+  el.style.height = it.h*scale + "px";
+  el.style.transform = `rotate(${it.rot}deg)`;
+  const span = el.querySelector(".lbl span");
+  if (span) span.textContent = `${trim(it.w)}×${trim(it.h)}`;
+}
+
+function getItem(id){ return state.items.find(i => i.id === id); }
+
+// deselect when tapping empty room
+stageWrap.addEventListener("pointerdown", e => {
+  if (e.target === stageWrap || e.target === roomEl) {
+    selectedId = null; renderItems(); syncEditor();
+  }
+});
+
+// ---- Editor bar ----
+const editor = document.getElementById("editor");
+const edName = document.getElementById("edName");
+const edW = document.getElementById("edW");
+const edH = document.getElementById("edH");
+function syncEditor() {
+  const it = getItem(selectedId);
+  if (!it) { editor.classList.remove("show"); return; }
+  editor.classList.add("show");
+  edName.value = it.name;
+  edW.value = trim(it.w);
+  edH.value = trim(it.h);
+}
+edName.addEventListener("input", () => { const it=getItem(selectedId); if(it){it.name=edName.value; updateItemEl(it); const l=roomEl.querySelector(`.furn[data-id="${it.id}"] .lbl`); if(l) l.innerHTML=`${it.name}<br><span style="font-weight:400;font-size:10px">${trim(it.w)}×${trim(it.h)}</span>`; save();} });
+function applyDim() {
+  const it = getItem(selectedId); if (!it) return;
+  it.w = Math.max(10, +edW.value || it.w);
+  it.h = Math.max(10, +edH.value || it.h);
+  clampInside(it); updateItemEl(it); save();
+}
+edW.addEventListener("change", applyDim);
+edH.addEventListener("change", applyDim);
+edW.addEventListener("input", applyDim);
+edH.addEventListener("input", applyDim);
+document.getElementById("edRotate").addEventListener("click", () => { const it=getItem(selectedId); if(it) rotate(it); });
+document.getElementById("edDel").addEventListener("click", () => {
+  state.items = state.items.filter(i => i.id !== selectedId);
+  selectedId = null; save(); renderItems(); syncEditor();
+});
+document.getElementById("edDup").addEventListener("click", () => {
+  const it = getItem(selectedId); if (!it) return;
+  const copy = { ...it, id: state.seq++, x: Math.min(state.room.w-it.w, it.x+20), y: Math.min(state.room.h-it.h, it.y+20) };
+  state.items.push(copy); selectedId = copy.id; save(); renderItems(); syncEditor();
+});
+
+// ---- Palette chips ----
+const chips = document.getElementById("chips");
+for (const p of PRESETS) {
+  const b = document.createElement("button");
+  b.className = "chip";
+  b.innerHTML = p.custom ? `${p.name}` : `${p.name}<span class="dim">${trim(p.w)}×${trim(p.h)}</span>`;
+  b.addEventListener("click", () => {
+    if (p.custom) { openCustom(); } else { addItem(p); }
+  });
+  chips.appendChild(b);
+}
+
+// custom furniture -> just add a default green box, user edits via editor
+function openCustom() {
+  addItem({ name: "家具", w: 60, h: 60, color: "#bdd4c0" });
+  edName.focus();
+}
+
+// ---- Room modal ----
+const roomModal = document.getElementById("roomModal");
+const roomW = document.getElementById("roomW");
+const roomH = document.getElementById("roomH");
+document.getElementById("btnRoom").addEventListener("click", () => {
+  roomW.value = state.room.w; roomH.value = state.room.h; roomModal.classList.add("show");
+});
+document.getElementById("roomCancel").addEventListener("click", () => roomModal.classList.remove("show"));
+document.getElementById("roomOk").addEventListener("click", () => {
+  state.room.w = Math.max(100, +roomW.value || DEFAULT_ROOM.w);
+  state.room.h = Math.max(100, +roomH.value || DEFAULT_ROOM.h);
+  roomModal.classList.remove("show");
+  state.items.forEach(clampInside);
+  save(); renderRoom();
+});
+
+// ---- Reset ----
+document.getElementById("btnReset").addEventListener("click", () => {
+  if (confirm("すべての家具を削除しますか？")) {
+    state.items = []; selectedId = null; save(); renderItems(); syncEditor();
+  }
+});
+
+// ---- init ----
+window.addEventListener("resize", renderRoom);
+window.addEventListener("orientationchange", () => setTimeout(renderRoom, 200));
+renderRoom();
+syncEditor();
+</script>
+</body>
+</html>
